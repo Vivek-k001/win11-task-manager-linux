@@ -1,0 +1,11 @@
+<RCC>
+    <qresource prefix="/">
+        <file>assets/win11-task-manager.svg</file>
+        <file>assets/icons/hicolor/16x16/apps/win11-task-manager.png</file>
+        <file>assets/icons/hicolor/32x32/apps/win11-task-manager.png</file>
+        <file>assets/icons/hicolor/48x48/apps/win11-task-manager.png</file>
+        <file>assets/icons/hicolor/64x64/apps/win11-task-manager.png</file>
+        <file>assets/icons/hicolor/128x128/apps/win11-task-manager.png</file>
+        <file>assets/icons/hicolor/256x256/apps/win11-task-manager.png</file>
+    </qresource>
+</RCC>

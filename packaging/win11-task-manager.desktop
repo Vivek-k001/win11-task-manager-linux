@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+GenericName=System Monitor
+Comment=Windows 11-style Task Manager for Linux
+Exec=win11-task-manager
+Icon=win11-task-manager
+Terminal=false
+Categories=System;Monitor;
+Keywords=task;manager;process;cpu;memory;system;
+StartupNotify=true
+StartupWMClass=win11-task-manager

@@ -66,3 +66,13 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Qt / Packaging generated artifacts
+.qmake.stash
+moc_*.cpp
+moc_predefs.h
+qrc_*.cpp
+ui_*.h
+win11-task-manager
+dist/
+*.deb
