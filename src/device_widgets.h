@@ -4,6 +4,7 @@
 
 #include <QColor>
 #include <QString>
+#include <QTimer>
 #include <QVector>
 #include <QWidget>
 
@@ -50,16 +51,25 @@ public:
     void setDarkMode(bool dark);
     void setAccentColor(const QColor &accent);
     void setValue(double percent, const QString &centerText, const QString &subText);
+    void setCharging(bool charging);
+    bool isCharging() const { return m_charging; }
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
 
 private:
+    void syncAnimTimer();
+
     bool m_darkMode = true;
     QColor m_accentColor = QColor("#0A84FF");
     double m_percent = 0.0;
     QString m_centerText = QStringLiteral("0%");
     QString m_subText;
+    bool m_charging = false;
+    double m_shimmerPhase = 0.0;
+    QTimer *m_animTimer = nullptr;
 };
 
 class CapacityBarGraphWidget : public QWidget {

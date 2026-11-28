@@ -813,11 +813,14 @@ void DeviceInfoPage::refreshDynamicLabels() {
     }
     m_ramTotalLbl->setText(ramDesc);
 
-    // Battery gauge with dynamic iOS battery color
+    // Battery gauge with dynamic iOS battery color + animated charging shimmer
     if (m_hw.battery.present) {
         const int batPct = (m_dyn.batteryPercent >= 0) ? m_dyn.batteryPercent : m_hw.battery.percent;
         const QString batStatus = !m_dyn.batteryStatus.isEmpty() ? m_dyn.batteryStatus : m_hw.battery.status;
-        m_powerGauge->setAccentColor(DeviceColors::batteryColor(batPct, m_darkMode));
+        const bool charging = (batStatus.compare(QLatin1String("Charging"), Qt::CaseInsensitive) == 0);
+        m_powerGauge->setAccentColor(charging ? DeviceColors::mintGreen(m_darkMode)
+                                              : DeviceColors::batteryColor(batPct, m_darkMode));
+        m_powerGauge->setCharging(charging);
         m_powerGauge->setValue(batPct, QString("%1%").arg(batPct), batStatus);
         QString pDet = QStringLiteral("Status: %1").arg(batStatus);
         if (m_hw.battery.healthPercent > 0.0) {

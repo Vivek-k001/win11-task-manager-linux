@@ -1,5 +1,6 @@
 #include "device_widgets.h"
 
+#include <QConicalGradient>
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
@@ -121,6 +122,13 @@ void SquircleWidget::paintEvent(QPaintEvent *) {
 
 RingGaugeWidget::RingGaugeWidget(QWidget *parent) : QWidget(parent) {
     setFixedSize(74, 74);
+    m_animTimer = new QTimer(this);
+    m_animTimer->setInterval(40); // ~25 fps only while charging & visible
+    connect(m_animTimer, &QTimer::timeout, this, [this]() {
+        m_shimmerPhase += 0.028;
+        if (m_shimmerPhase >= 1.0) m_shimmerPhase -= 1.0;
+        update();
+    });
 }
 
 void RingGaugeWidget::setDarkMode(bool dark) {
@@ -140,6 +148,33 @@ void RingGaugeWidget::setValue(double percent, const QString &centerText, const 
     update();
 }
 
+void RingGaugeWidget::setCharging(bool charging) {
+    if (m_charging == charging) return;
+    m_charging = charging;
+    if (!m_charging) m_shimmerPhase = 0.0;
+    syncAnimTimer();
+    update();
+}
+
+void RingGaugeWidget::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    syncAnimTimer();
+}
+
+void RingGaugeWidget::hideEvent(QHideEvent *event) {
+    QWidget::hideEvent(event);
+    syncAnimTimer();
+}
+
+void RingGaugeWidget::syncAnimTimer() {
+    if (!m_animTimer) return;
+    if (m_charging && isVisible()) {
+        if (!m_animTimer->isActive()) m_animTimer->start();
+    } else {
+        if (m_animTimer->isActive()) m_animTimer->stop();
+    }
+}
+
 void RingGaugeWidget::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
@@ -157,13 +192,64 @@ void RingGaugeWidget::paintEvent(QPaintEvent *) {
         p.setPen(progPen);
         const int spanAngle = -static_cast<int>(std::round((m_percent / 100.0) * 360.0 * 16.0));
         p.drawArc(arcRect, 90 * 16, spanAngle);
+
+        if (m_charging) {
+            const double totalSweepDeg = (m_percent / 100.0) * 360.0;
+            // Traveling luminous shimmer highlight riding clockwise along the green charging arc
+            const double shimmerDeg = 90.0 - m_shimmerPhase * totalSweepDeg;
+            QConicalGradient shimmerGrad(arcRect.center(), shimmerDeg);
+            shimmerGrad.setColorAt(0.00, QColor(235, 255, 240, 215));
+            shimmerGrad.setColorAt(0.06, QColor(125, 245, 165, 135));
+            shimmerGrad.setColorAt(0.14, QColor(48, 209, 88, 0));
+            shimmerGrad.setColorAt(0.86, QColor(48, 209, 88, 0));
+            shimmerGrad.setColorAt(0.94, QColor(125, 245, 165, 135));
+            shimmerGrad.setColorAt(1.00, QColor(235, 255, 240, 215));
+
+            QPen shimmerPen(QBrush(shimmerGrad), 7.0, Qt::SolidLine, Qt::RoundCap);
+            p.setPen(shimmerPen);
+            p.drawArc(arcRect, 90 * 16, spanAngle);
+
+            // Subtle fizzy micro-sparkles drifting along the charging arc
+            const double baseR = arcRect.width() * 0.5;
+            const QPointF center = arcRect.center();
+            p.setPen(Qt::NoPen);
+            constexpr double kPi = 3.14159265358979323846;
+            for (int i = 0; i < 6; ++i) {
+                const double localP = std::fmod(m_shimmerPhase + i * 0.167, 1.0);
+                const double deg = 90.0 - localP * totalSweepDeg;
+                const double rad = deg * kPi / 180.0;
+                const double wobble = std::sin(localP * 6.0 * kPi + i * 1.9) * 2.1;
+                const double rPos = baseR + wobble;
+                const QPointF pt(center.x() + rPos * std::cos(rad), center.y() - rPos * std::sin(rad));
+                const int alpha = static_cast<int>(std::sin(localP * kPi) * 210.0);
+                const double dotR = 1.1 + (i % 2) * 0.65;
+                p.setBrush(QColor(235, 255, 242, std::clamp(alpha, 0, 220)));
+                p.drawEllipse(pt, dotR, dotR);
+            }
+        }
     }
 
     const QColor textMain = m_darkMode ? QColor("#F5F5F7") : QColor("#1D1D1F");
     const QColor textMuted = m_darkMode ? QColor("#98989D") : QColor("#6E6E73");
 
+    if (m_charging) {
+        // Subtle small charging bolt icon at top of center ring
+        const double cx = width() * 0.5;
+        QPainterPath bolt;
+        bolt.moveTo(cx + 1.2, 11.5);
+        bolt.lineTo(cx - 2.6, 16.5);
+        bolt.lineTo(cx + 0.1, 16.5);
+        bolt.lineTo(cx - 1.2, 21.0);
+        bolt.lineTo(cx + 2.8, 15.6);
+        bolt.lineTo(cx + 0.1, 15.6);
+        bolt.closeSubpath();
+        p.setPen(Qt::NoPen);
+        p.setBrush(m_accentColor);
+        p.drawPath(bolt);
+    }
+
     QFont fMain = font();
-    fMain.setPixelSize(14);
+    fMain.setPixelSize(m_charging ? 13 : 14);
     fMain.setBold(true);
     p.setFont(fMain);
     p.setPen(textMain);
@@ -171,12 +257,14 @@ void RingGaugeWidget::paintEvent(QPaintEvent *) {
     if (m_subText.isEmpty()) {
         p.drawText(rect(), Qt::AlignCenter, m_centerText);
     } else {
-        p.drawText(QRectF(0, 15, width(), 24), Qt::AlignCenter, m_centerText);
+        const double yOff = m_charging ? 19.0 : 15.0;
+        const double subY = m_charging ? 41.0 : 38.0;
+        p.drawText(QRectF(0, yOff, width(), 22), Qt::AlignCenter, m_centerText);
         QFont fSub = font();
         fSub.setPixelSize(9);
         p.setFont(fSub);
-        p.setPen(textMuted);
-        p.drawText(QRectF(0, 38, width(), 16), Qt::AlignCenter, m_subText);
+        p.setPen(m_charging ? m_accentColor : textMuted);
+        p.drawText(QRectF(0, subY, width(), 15), Qt::AlignCenter, m_subText);
     }
 }
 

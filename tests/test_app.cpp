@@ -411,6 +411,18 @@ void TaskManagerTests::testDeviceInfoWidgetsAndSwitch() {
     QCOMPARE(DeviceColors::usageColor(45.0, true), DeviceColors::sunflowerYellow(true));
     QCOMPARE(DeviceColors::usageColor(72.0, true), DeviceColors::tangerineOrange(true));
     QCOMPARE(DeviceColors::usageColor(95.0, true), DeviceColors::coralRed(true));
+
+    // Verify charging shimmer gauge state & rendering
+    RingGaugeWidget chargeGauge;
+    chargeGauge.setAccentColor(DeviceColors::mintGreen(true));
+    chargeGauge.setValue(68.0, "68%", "Charging");
+    chargeGauge.setCharging(true);
+    QVERIFY(chargeGauge.isCharging());
+    chargeGauge.show();
+    QTest::qWait(90);
+    QVERIFY(!chargeGauge.grab().isNull());
+    chargeGauge.setCharging(false);
+    QVERIFY(!chargeGauge.isCharging());
 }
 
 void TaskManagerTests::testMainWindowHeadless() {
