@@ -1,10 +1,9 @@
 # win11-task-manager-linux
 
-True lightweight Windows 11-style Task Manager for Linux built natively in **C++17 and Qt5** — no Electron, Chromium, or heavy scripting runtime overhead.
+True Fast, native Windows 11-style Task Manager for Linux
 
 ## Lightweight Resource Footprint
-
-Because all `/proc` and `/sys` sampling runs on a background worker thread with incremental `QTableView` updates, `win11-task-manager` stays responsive even with hundreds of processes while using **~0–1% CPU** and **~9.2 MiB memory** (verified in GNOME System Monitor on an Intel Core i3-4005U @ 1.70 GHz):
+Stays fast and responsive across hundreds of processes, using just (`0–1% CPU`) and (`9.2 MiB RAM`)
 
 ![GNOME System Monitor Resource Footprint](docs/screenshots/resource-footprint.png)
 
