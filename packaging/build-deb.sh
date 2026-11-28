@@ -123,3 +123,16 @@ fi
 echo "Built package: $DEB_FILE"
 dpkg-deb --info "$DEB_FILE"
 dpkg-deb --contents "$DEB_FILE"
+
+# Also build portable .tar.gz release archive in dist/
+TAR_NAME="${PKG_NAME}_${VERSION}_${ARCH}"
+TAR_STAGE="$ROOT_DIR/build/$TAR_NAME"
+TAR_FILE="$DIST_DIR/${TAR_NAME}.tar.gz"
+rm -rf "$TAR_STAGE"
+mkdir -p "$TAR_STAGE"
+cp "$STAGE_DIR/usr/bin/$PKG_NAME" "$TAR_STAGE/$PKG_NAME"
+cp "$ROOT_DIR/README.md" "$ROOT_DIR/LICENSE" "$ROOT_DIR/packaging/win11-task-manager.desktop" "$ROOT_DIR/assets/win11-task-manager.svg" "$TAR_STAGE/"
+chmod 755 "$TAR_STAGE/$PKG_NAME"
+tar -C "$ROOT_DIR/build" -czf "$TAR_FILE" "$TAR_NAME"
+echo "Built archive: $TAR_FILE"
+tar -tzvf "$TAR_FILE"
