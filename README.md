@@ -1,4 +1,8 @@
-# win11-task-manager-linux
+<h1>
+      <img src="assets/win11-task-manager.svg" width="36" height="36" align="center" alt="Task Manager Logo" />
+      win11-task-manager-linux
+    </h1>
+
 
 True Fast, native Windows 11-style Task Manager for Linux
 
