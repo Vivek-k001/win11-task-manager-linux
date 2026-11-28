@@ -1,0 +1,345 @@
+#include "device_widgets.h"
+
+#include <QLinearGradient>
+#include <QPainter>
+#include <QPainterPath>
+#include <algorithm>
+#include <cmath>
+
+namespace DeviceColors {
+
+QColor royalBlue(bool dark)       { return dark ? QColor("#0A84FF") : QColor("#007AFF"); }
+QColor skyBlue(bool dark)         { return dark ? QColor("#5AC8FA") : QColor("#32ADE6"); }
+QColor mintGreen(bool dark)       { return dark ? QColor("#30D158") : QColor("#34C759"); }
+QColor sunflowerYellow(bool dark) { return dark ? QColor("#FFD60A") : QColor("#E0AC00"); }
+QColor tangerineOrange(bool dark) { return dark ? QColor("#FF9F0A") : QColor("#FF9500"); }
+QColor coralRed(bool dark)        { return dark ? QColor("#FF453A") : QColor("#FF3B30"); }
+QColor lilacViolet(bool dark)     { return dark ? QColor("#BF5AF2") : QColor("#AF52DE"); }
+
+QColor usageColor(double percent, bool dark, bool blueWhenLow) {
+    if (percent >= 88.0) return coralRed(dark);
+    if (percent >= 68.0) return tangerineOrange(dark);
+    if (percent >= 42.0) return sunflowerYellow(dark);
+    return blueWhenLow ? royalBlue(dark) : mintGreen(dark);
+}
+
+QColor batteryColor(double percent, bool dark) {
+    if (percent <= 20.0) return coralRed(dark);
+    if (percent <= 35.0) return tangerineOrange(dark);
+    if (percent <= 50.0) return sunflowerYellow(dark);
+    return mintGreen(dark);
+}
+
+} // namespace DeviceColors
+
+namespace {
+
+// Continuous corner curve approximating an Apple/iOS squircle.
+QPainterPath buildSquirclePath(const QRectF &rect, double radius) {
+    const double maxR = std::min(rect.width(), rect.height()) * 0.42;
+    const double r = std::min(radius, maxR);
+    const double ext = r * 1.28;
+    const double ctrl = r * 0.46;
+
+    const double l = rect.left();
+    const double t = rect.top();
+    const double ri = rect.right();
+    const double b = rect.bottom();
+
+    QPainterPath path;
+    path.moveTo(l + ext, t);
+    path.lineTo(ri - ext, t);
+    path.cubicTo(ri - ctrl, t, ri, t + ctrl, ri, t + ext);
+    path.lineTo(ri, b - ext);
+    path.cubicTo(ri, b - ctrl, ri - ctrl, b, ri - ext, b);
+    path.lineTo(l + ext, b);
+    path.cubicTo(l + ctrl, b, l, b - ctrl, l, b - ext);
+    path.lineTo(l, t + ext);
+    path.cubicTo(l, t + ctrl, l + ctrl, t, l + ext, t);
+    path.closeSubpath();
+    return path;
+}
+
+} // namespace
+
+SquircleWidget::SquircleWidget(QWidget *parent) : QWidget(parent) {
+    setAttribute(Qt::WA_TranslucentBackground);
+}
+
+void SquircleWidget::setDarkMode(bool dark) {
+    if (m_darkMode == dark) return;
+    m_darkMode = dark;
+    update();
+}
+
+void SquircleWidget::setAccentColor(const QColor &accent) {
+    m_accentColor = accent;
+    update();
+}
+
+void SquircleWidget::setCornerRadius(double radius) {
+    m_radius = radius;
+    update();
+}
+
+void SquircleWidget::paintEvent(QPaintEvent *) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const QRectF bounds = QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0);
+    if (bounds.width() <= 4 || bounds.height() <= 4) return;
+
+    const QPainterPath path = buildSquirclePath(bounds, m_radius);
+
+    QLinearGradient bgGrad(bounds.topLeft(), bounds.bottomRight());
+    if (m_darkMode) {
+        bgGrad.setColorAt(0.0, QColor("#2C2C2E"));
+        bgGrad.setColorAt(1.0, QColor("#242426"));
+    } else {
+        bgGrad.setColorAt(0.0, QColor("#FFFFFF"));
+        bgGrad.setColorAt(1.0, QColor("#F8F9FB"));
+    }
+
+    p.setPen(Qt::NoPen);
+    p.setBrush(bgGrad);
+    p.drawPath(path);
+
+    // Subtle soft ambient tint without harsh neon glow
+    QColor tint = m_accentColor;
+    tint.setAlpha(m_darkMode ? 12 : 9);
+    QLinearGradient sheen(bounds.topLeft(), QPointF(bounds.left() + bounds.width() * 0.55, bounds.top() + bounds.height() * 0.45));
+    sheen.setColorAt(0.0, tint);
+    sheen.setColorAt(1.0, Qt::transparent);
+    p.setBrush(sheen);
+    p.drawPath(path);
+
+    const QColor border = m_darkMode ? QColor(255, 255, 255, 22) : QColor(0, 0, 0, 20);
+    p.setPen(QPen(border, 1.0));
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(path);
+}
+
+RingGaugeWidget::RingGaugeWidget(QWidget *parent) : QWidget(parent) {
+    setFixedSize(74, 74);
+}
+
+void RingGaugeWidget::setDarkMode(bool dark) {
+    m_darkMode = dark;
+    update();
+}
+
+void RingGaugeWidget::setAccentColor(const QColor &accent) {
+    m_accentColor = accent;
+    update();
+}
+
+void RingGaugeWidget::setValue(double percent, const QString &centerText, const QString &subText) {
+    m_percent = std::clamp(percent, 0.0, 100.0);
+    m_centerText = centerText;
+    m_subText = subText;
+    update();
+}
+
+void RingGaugeWidget::paintEvent(QPaintEvent *) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const double pad = 7.5;
+    const QRectF arcRect = QRectF(rect()).adjusted(pad, pad, -pad, -pad);
+
+    const QColor trackColor = m_darkMode ? QColor(255, 255, 255, 26) : QColor(0, 0, 0, 20);
+    QPen trackPen(trackColor, 7.0, Qt::SolidLine, Qt::RoundCap);
+    p.setPen(trackPen);
+    p.drawEllipse(arcRect);
+
+    if (m_percent > 0.2) {
+        QPen progPen(m_accentColor, 7.0, Qt::SolidLine, Qt::RoundCap);
+        p.setPen(progPen);
+        const int spanAngle = -static_cast<int>(std::round((m_percent / 100.0) * 360.0 * 16.0));
+        p.drawArc(arcRect, 90 * 16, spanAngle);
+    }
+
+    const QColor textMain = m_darkMode ? QColor("#F5F5F7") : QColor("#1D1D1F");
+    const QColor textMuted = m_darkMode ? QColor("#98989D") : QColor("#6E6E73");
+
+    QFont fMain = font();
+    fMain.setPixelSize(14);
+    fMain.setBold(true);
+    p.setFont(fMain);
+    p.setPen(textMain);
+
+    if (m_subText.isEmpty()) {
+        p.drawText(rect(), Qt::AlignCenter, m_centerText);
+    } else {
+        p.drawText(QRectF(0, 15, width(), 24), Qt::AlignCenter, m_centerText);
+        QFont fSub = font();
+        fSub.setPixelSize(9);
+        p.setFont(fSub);
+        p.setPen(textMuted);
+        p.drawText(QRectF(0, 38, width(), 16), Qt::AlignCenter, m_subText);
+    }
+}
+
+CapacityBarGraphWidget::CapacityBarGraphWidget(QWidget *parent) : QWidget(parent) {
+    setFixedHeight(48);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+void CapacityBarGraphWidget::setDarkMode(bool dark) {
+    m_darkMode = dark;
+    update();
+}
+
+void CapacityBarGraphWidget::setAccentColor(const QColor &accent) {
+    m_accentColor = accent;
+    update();
+}
+
+void CapacityBarGraphWidget::setData(const QString &title, const QString &rightSummary,
+                                     uint64_t usedBytes, uint64_t totalBytes, const QString &footerText) {
+    m_title = title;
+    m_rightSummary = rightSummary;
+    m_footerText = footerText;
+    m_ratio = (totalBytes > 0) ? std::clamp(static_cast<double>(usedBytes) / static_cast<double>(totalBytes), 0.0, 1.0) : 0.0;
+    update();
+}
+
+void CapacityBarGraphWidget::paintEvent(QPaintEvent *) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const QColor textMain = m_darkMode ? QColor("#F5F5F7") : QColor("#1D1D1F");
+    const QColor textMuted = m_darkMode ? QColor("#98989D") : QColor("#6E6E73");
+    const QColor trackBg = m_darkMode ? QColor(255, 255, 255, 24) : QColor(0, 0, 0, 18);
+
+    QFont fTitle = font();
+    fTitle.setPixelSize(11);
+    fTitle.setBold(true);
+    p.setFont(fTitle);
+    p.setPen(textMain);
+    const double half = width() * 0.50;
+    p.drawText(QRectF(0, 0, half, 16), Qt::AlignLeft | Qt::AlignVCenter, m_title);
+
+    QFont fRight = font();
+    fRight.setPixelSize(11);
+    p.setFont(fRight);
+    p.setPen(textMain);
+    p.drawText(QRectF(half, 0, width() - half, 16), Qt::AlignRight | Qt::AlignVCenter, m_rightSummary);
+
+    // Rounded iOS storage capacity bar
+    const QRectF barRect(0, 19, width(), 11);
+    p.setPen(Qt::NoPen);
+    p.setBrush(trackBg);
+    p.drawRoundedRect(barRect, 5.5, 5.5);
+
+    if (m_ratio > 0.0) {
+        const double usedW = std::max(10.0, barRect.width() * m_ratio);
+        const QRectF usedRect(barRect.left(), barRect.top(), std::min(usedW, barRect.width()), barRect.height());
+        p.setBrush(m_accentColor);
+        p.drawRoundedRect(usedRect, 5.5, 5.5);
+    }
+
+    // Legend / Footer
+    QFont fFoot = font();
+    fFoot.setPixelSize(10);
+    p.setFont(fFoot);
+    p.setBrush(m_accentColor);
+    p.drawEllipse(QRectF(1, 36, 6, 6));
+
+    p.setPen(textMuted);
+    p.drawText(QRectF(11, 32, width() - 11, 15), Qt::AlignLeft | Qt::AlignVCenter, m_footerText);
+}
+
+RamSlotsVisualWidget::RamSlotsVisualWidget(QWidget *parent) : QWidget(parent) {
+    setFixedHeight(42);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+void RamSlotsVisualWidget::setDarkMode(bool dark) {
+    m_darkMode = dark;
+    update();
+}
+
+void RamSlotsVisualWidget::setAccentColor(const QColor &accent) {
+    m_accentColor = accent;
+    update();
+}
+
+void RamSlotsVisualWidget::setSlots(RamSlotProbeStatus status, const QVector<RamSlotInfo> &ramSlots) {
+    m_status = status;
+    m_slots = ramSlots;
+    update();
+}
+
+void RamSlotsVisualWidget::paintEvent(QPaintEvent *) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const QColor textMain = m_darkMode ? QColor("#F5F5F7") : QColor("#1D1D1F");
+    const QColor textMuted = m_darkMode ? QColor("#98989D") : QColor("#6E6E73");
+
+    if (m_status != RamSlotProbeStatus::Detected || m_slots.isEmpty()) {
+        const QRectF box = QRectF(rect()).adjusted(1, 1, -1, -1);
+        QPen dashPen(m_darkMode ? QColor(255, 255, 255, 44) : QColor(0, 0, 0, 40), 1.1, Qt::DashLine);
+        p.setPen(dashPen);
+        p.setBrush(m_darkMode ? QColor(255, 255, 255, 8) : QColor(0, 0, 0, 6));
+        p.drawRoundedRect(box, 9, 9);
+
+        QFont f = font();
+        f.setPixelSize(10);
+        p.setFont(f);
+        p.setPen(textMuted);
+        p.drawText(box.adjusted(6, 0, -6, 0), Qt::AlignCenter,
+                   QStringLiteral("DIMM slots locked without admin"));
+        return;
+    }
+
+    const int n = std::min(m_slots.size(), 8);
+    const double gap = 6.0;
+    const double slotW = std::max(36.0, (width() - gap * (n - 1)) / static_cast<double>(n));
+
+    for (int i = 0; i < n; ++i) {
+        const RamSlotInfo &s = m_slots[i];
+        const QRectF r(i * (slotW + gap), 1, slotW, height() - 2);
+
+        if (s.populated) {
+            QColor fill = m_accentColor;
+            fill.setAlpha(m_darkMode ? 32 : 26);
+            QColor border = m_accentColor;
+            border.setAlpha(175);
+            p.setPen(QPen(border, 1.2));
+            p.setBrush(fill);
+            p.drawRoundedRect(r, 8, 8);
+
+            QColor pinColor("#E5B567");
+            pinColor.setAlpha(185);
+            p.setPen(Qt::NoPen);
+            p.setBrush(pinColor);
+            p.drawRoundedRect(QRectF(r.left() + 8, r.bottom() - 4, std::max(8.0, r.width() - 16), 2.0), 1.0, 1.0);
+
+            QFont fSize = font();
+            fSize.setPixelSize(11);
+            fSize.setBold(true);
+            p.setFont(fSize);
+            p.setPen(textMain);
+            p.drawText(QRectF(r.left() + 4, r.top() + 3, r.width() - 8, 16), Qt::AlignCenter, s.sizeText);
+
+            QFont fMeta = font();
+            fMeta.setPixelSize(9);
+            p.setFont(fMeta);
+            p.setPen(textMuted);
+            const QString meta = !s.type.isEmpty() ? s.type : s.locator;
+            p.drawText(QRectF(r.left() + 4, r.top() + 18, r.width() - 8, 14), Qt::AlignCenter, meta);
+        } else {
+            p.setPen(QPen(m_darkMode ? QColor(255, 255, 255, 38) : QColor(0, 0, 0, 34), 1.0, Qt::DashLine));
+            p.setBrush(m_darkMode ? QColor(255, 255, 255, 7) : QColor(0, 0, 0, 5));
+            p.drawRoundedRect(r, 8, 8);
+
+            QFont fEmpty = font();
+            fEmpty.setPixelSize(10);
+            p.setFont(fEmpty);
+            p.setPen(textMuted);
+            p.drawText(r, Qt::AlignCenter, QStringLiteral("Empty"));
+        }
+    }
+}
